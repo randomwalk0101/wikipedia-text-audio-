@@ -1,23 +1,57 @@
 # Wikipedia Text Audio
 
-Extract clean English Wikipedia article body text and generate reusable document and narration outputs.
+Extract clean English Wikipedia article text and generate document files plus body-only narration audio.
 
-This project was built for a repeatable workflow:
+The default workflow turns one or more Wikipedia article links into:
 
-- Fetch one or more English Wikipedia article links.
-- Remove tables, images, galleries, infoboxes, navboxes, reference lists, citation markers, edit controls, and common non-body page furniture.
-- Stop before `See also`, `References`, `Further reading`, and `External links`.
-- Save cleaned text as `TXT`, `DOC`, `DOCX`, and `PDF`.
-- Generate body-only MP3 narration with Microsoft Edge neural voices, defaulting to `en-US-JennyNeural`.
+- Clean body text: `TXT`
+- Word files: `DOC`, `DOCX`
+- Printable document: `PDF`
+- Narration audio: `MP3` using `en-US-JennyNeural`
 
-The text file keeps title and URL metadata in the first two lines, but the audio skips those lines and starts from the first article body sentence.
+The text output keeps the article title and URL as the first two metadata lines, but the MP3 skips those lines. Audio starts directly from the first sentence of the article body.
+
+## Features
+
+- Removes tables, infoboxes, images, galleries, navboxes, reference lists, citation markers, edit controls, and common Wikipedia page furniture.
+- Stops before `See also`, `References`, `Further reading`, and `External links`.
+- Supports multiple Wikipedia links in one command.
+- Splits long articles into TTS chunks and concatenates them into one MP3.
+- Caches audio chunks under `work/` so interrupted long runs can resume.
+- Includes a Codex skill wrapper in `codex-skill/wikipedia-text-audio/`.
 
 ## Requirements
 
-- Python 3.11+
-- macOS `textutil` for DOC/DOCX conversion
-- `ffmpeg`
-- Python packages in `requirements.txt`
+- macOS, because `textutil` is used for `DOC` and `DOCX` conversion.
+- Python 3.11 or newer.
+- `ffmpeg`.
+- Python packages listed in `requirements.txt`.
+
+## Install
+
+Clone the project:
+
+```bash
+git clone https://github.com/randomwalk0101/wikipedia-text-audio-.git
+```
+
+Enter the project folder:
+
+```bash
+cd wikipedia-text-audio-
+```
+
+Create a virtual environment:
+
+```bash
+python3 -m venv .venv
+```
+
+Activate the virtual environment:
+
+```bash
+source .venv/bin/activate
+```
 
 Install Python dependencies:
 
@@ -25,58 +59,147 @@ Install Python dependencies:
 python3 -m pip install -r requirements.txt
 ```
 
-Install `ffmpeg` on macOS with Homebrew:
+Install `ffmpeg` with Homebrew:
 
 ```bash
 brew install ffmpeg
 ```
 
-## Usage
+Check that required commands are available:
 
-Generate documents and audio:
+```bash
+python3 --version
+which textutil
+which ffmpeg
+```
+
+## Basic Usage
+
+Generate all outputs for one article:
 
 ```bash
 python3 scripts/wikipedia_text_audio.py https://en.wikipedia.org/wiki/Queensland
 ```
 
-Generate several articles:
+Generate all outputs for multiple articles:
 
 ```bash
 python3 scripts/wikipedia_text_audio.py \
   https://en.wikipedia.org/wiki/China \
-  https://en.wikipedia.org/wiki/Canada
+  https://en.wikipedia.org/wiki/United_States \
+  https://en.wikipedia.org/wiki/Australia
 ```
 
-Generate documents only:
+Generate documents only, without audio:
 
 ```bash
-python3 scripts/wikipedia_text_audio.py --skip-audio https://en.wikipedia.org/wiki/Australia
+python3 scripts/wikipedia_text_audio.py --skip-audio https://en.wikipedia.org/wiki/Canada
 ```
 
-Generate audio only from an existing cleaned TXT in `outputs/`:
+Generate audio only from an existing cleaned TXT file in `outputs/`:
 
 ```bash
-python3 scripts/wikipedia_text_audio.py --only-audio https://en.wikipedia.org/wiki/Australia
+python3 scripts/wikipedia_text_audio.py --only-audio https://en.wikipedia.org/wiki/Canada
 ```
 
-Use another voice:
+Use another Microsoft Edge neural voice:
 
 ```bash
 python3 scripts/wikipedia_text_audio.py --voice en-US-AriaNeural https://en.wikipedia.org/wiki/New_Zealand
 ```
 
-## Outputs
+Write outputs to a custom folder:
+
+```bash
+python3 scripts/wikipedia_text_audio.py \
+  --out-dir ./my-outputs \
+  https://en.wikipedia.org/wiki/Queensland
+```
+
+Use a smaller TTS chunk size if a long article fails during audio generation:
+
+```bash
+python3 scripts/wikipedia_text_audio.py \
+  --max-chars 3000 \
+  https://en.wikipedia.org/wiki/United_Kingdom
+```
+
+## Output Files
 
 Files are written to `outputs/` by default:
 
-- `<Slug>_Wikipedia_English_text.txt`
-- `<Slug>_Wikipedia_English_text.doc`
-- `<Slug>_Wikipedia_English_text.docx`
-- `<Slug>_Wikipedia_English_text.pdf`
-- `<Slug>_Wikipedia_English_text_body_only_<Voice>.mp3`
+```text
+outputs/<Slug>_Wikipedia_English_text.txt
+outputs/<Slug>_Wikipedia_English_text.doc
+outputs/<Slug>_Wikipedia_English_text.docx
+outputs/<Slug>_Wikipedia_English_text.pdf
+outputs/<Slug>_Wikipedia_English_text_body_only_<Voice>.mp3
+```
 
-Temporary raw HTML, cleaned HTML, and audio chunks are written under `work/wiki-text-audio/`.
+Example:
 
-## Codex Skill
+```text
+outputs/Queensland_Wikipedia_English_text.txt
+outputs/Queensland_Wikipedia_English_text.doc
+outputs/Queensland_Wikipedia_English_text.docx
+outputs/Queensland_Wikipedia_English_text.pdf
+outputs/Queensland_Wikipedia_English_text_body_only_en-US-JennyNeural.mp3
+```
 
-The `codex-skill/wikipedia-text-audio/` directory contains a Codex skill wrapper for this workflow. Copy it into `~/.codex/skills/` to make it available as `$wikipedia-text-audio`.
+Temporary files are written to:
+
+```text
+work/wiki-text-audio/
+```
+
+## Verify Results
+
+List generated files:
+
+```bash
+ls -lh outputs/
+```
+
+Check audio metadata and duration:
+
+```bash
+ffprobe -v error \
+  -show_entries format=duration,size:stream=codec_name,sample_rate,channels \
+  -of default=nw=1 \
+  outputs/*_Wikipedia_English_text_body_only_*.mp3
+```
+
+Check for common unwanted Wikipedia residue:
+
+```bash
+rg -n '\[[0-9]+\]|References|External links|See also|thumb|File:|\.jpg|\.png| [,.]' outputs/*_Wikipedia_English_text.txt || true
+```
+
+## Install The Codex Skill
+
+This repo includes a Codex skill wrapper. Copy it into your Codex skills folder:
+
+```bash
+mkdir -p ~/.codex/skills
+```
+
+```bash
+cp -R codex-skill/wikipedia-text-audio ~/.codex/skills/
+```
+
+Then invoke it in Codex with:
+
+```text
+Use $wikipedia-text-audio to generate clean TXT, DOC, DOCX, PDF, and body-only MP3 audio from this Wikipedia link: https://en.wikipedia.org/wiki/Queensland
+```
+
+## Notes
+
+- The MP3 uses Microsoft Edge's online TTS service through `edge-tts`, so audio generation requires network access.
+- Long country/state articles can take several minutes to synthesize.
+- If a run is interrupted, rerun the same command. Existing audio chunks are reused.
+- For non-macOS systems, `TXT`, `PDF`, and `MP3` can work if dependencies are installed, but `DOC` and `DOCX` conversion need a replacement for macOS `textutil`.
+
+## License
+
+MIT
