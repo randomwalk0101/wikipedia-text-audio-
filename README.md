@@ -38,13 +38,13 @@ Default voices:
 Clone the project:
 
 ```bash
-git clone https://github.com/randomwalk0101/wikipedia-text-audio-.git
+git clone https://github.com/randomwalk0101/wikipedia-text-audio.git
 ```
 
 Enter the project folder:
 
 ```bash
-cd wikipedia-text-audio-
+cd wikipedia-text-audio
 ```
 
 Create a virtual environment:
