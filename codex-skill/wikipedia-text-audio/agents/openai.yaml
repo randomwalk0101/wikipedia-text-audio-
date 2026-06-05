@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wikipedia Text Audio"
+  short_description: "Clean Wikipedia text and body-only audio"
+  default_prompt: "Use $wikipedia-text-audio to generate clean TXT, DOC, DOCX, PDF, and body-only MP3 audio from these Wikipedia links:"
