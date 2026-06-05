@@ -1,21 +1,27 @@
 # Wikipedia Text Audio
 
-Extract clean English Wikipedia article text and generate document files plus body-only narration audio.
+Extract clean English or Chinese Wikipedia article text and generate document files plus body-only narration audio.
 
 The default workflow turns one or more Wikipedia article links into:
 
 - Clean body text: `TXT`
 - Word files: `DOC`, `DOCX`
 - Printable document: `PDF`
-- Narration audio: `MP3` using `en-US-JennyNeural`
+- Narration audio: `MP3`
 
 The text output keeps the article title and URL as the first two metadata lines, but the MP3 skips those lines. Audio starts directly from the first sentence of the article body.
+
+Default voices:
+
+- English Wikipedia (`en.wikipedia.org`): `en-US-JennyNeural`
+- Chinese Wikipedia (`zh.wikipedia.org`): `zh-CN-XiaoxiaoNeural`
 
 ## Features
 
 - Removes tables, infoboxes, images, galleries, navboxes, reference lists, citation markers, edit controls, and common Wikipedia page furniture.
 - Stops before `See also`, `References`, `Further reading`, and `External links`.
 - Supports multiple Wikipedia links in one command.
+- Automatically chooses an English or Chinese TTS voice from the Wikipedia domain.
 - Splits long articles into TTS chunks and concatenates them into one MP3.
 - Caches audio chunks under `work/` so interrupted long runs can resume.
 - Includes a Codex skill wrapper in `codex-skill/wikipedia-text-audio/`.
@@ -81,6 +87,12 @@ Generate all outputs for one article:
 python3 scripts/wikipedia_text_audio.py https://en.wikipedia.org/wiki/Queensland
 ```
 
+Generate all outputs for a Chinese Wikipedia article:
+
+```bash
+python3 scripts/wikipedia_text_audio.py https://zh.wikipedia.org/wiki/昆士兰州
+```
+
 Generate all outputs for multiple articles:
 
 ```bash
@@ -106,6 +118,12 @@ Use another Microsoft Edge neural voice:
 
 ```bash
 python3 scripts/wikipedia_text_audio.py --voice en-US-AriaNeural https://en.wikipedia.org/wiki/New_Zealand
+```
+
+Force a specific Chinese voice:
+
+```bash
+python3 scripts/wikipedia_text_audio.py --voice zh-CN-XiaoxiaoNeural https://zh.wikipedia.org/wiki/中国
 ```
 
 Write outputs to a custom folder:
@@ -134,6 +152,11 @@ outputs/<Slug>_Wikipedia_English_text.doc
 outputs/<Slug>_Wikipedia_English_text.docx
 outputs/<Slug>_Wikipedia_English_text.pdf
 outputs/<Slug>_Wikipedia_English_text_body_only_<Voice>.mp3
+outputs/<Slug>_Wikipedia_Chinese_text.txt
+outputs/<Slug>_Wikipedia_Chinese_text.doc
+outputs/<Slug>_Wikipedia_Chinese_text.docx
+outputs/<Slug>_Wikipedia_Chinese_text.pdf
+outputs/<Slug>_Wikipedia_Chinese_text_body_only_<Voice>.mp3
 ```
 
 Example:
@@ -144,6 +167,16 @@ outputs/Queensland_Wikipedia_English_text.doc
 outputs/Queensland_Wikipedia_English_text.docx
 outputs/Queensland_Wikipedia_English_text.pdf
 outputs/Queensland_Wikipedia_English_text_body_only_en-US-JennyNeural.mp3
+```
+
+Chinese example:
+
+```text
+outputs/昆士兰州_Wikipedia_Chinese_text.txt
+outputs/昆士兰州_Wikipedia_Chinese_text.doc
+outputs/昆士兰州_Wikipedia_Chinese_text.docx
+outputs/昆士兰州_Wikipedia_Chinese_text.pdf
+outputs/昆士兰州_Wikipedia_Chinese_text_body_only_zh-CN-XiaoxiaoNeural.mp3
 ```
 
 Temporary files are written to:
@@ -166,13 +199,13 @@ Check audio metadata and duration:
 ffprobe -v error \
   -show_entries format=duration,size:stream=codec_name,sample_rate,channels \
   -of default=nw=1 \
-  outputs/*_Wikipedia_English_text_body_only_*.mp3
+  outputs/*_Wikipedia_*_text_body_only_*.mp3
 ```
 
 Check for common unwanted Wikipedia residue:
 
 ```bash
-rg -n '\[[0-9]+\]|References|External links|See also|thumb|File:|\.jpg|\.png| [,.]' outputs/*_Wikipedia_English_text.txt || true
+rg -n '\[[0-9]+\]|References|External links|See also|参考文献|外部链接|thumb|File:|\.jpg|\.png| [,.]' outputs/*_Wikipedia_*_text.txt || true
 ```
 
 ## Install The Codex Skill
@@ -193,6 +226,12 @@ Then invoke it in Codex with:
 Use $wikipedia-text-audio to generate clean TXT, DOC, DOCX, PDF, and body-only MP3 audio from this Wikipedia link: https://en.wikipedia.org/wiki/Queensland
 ```
 
+Chinese Codex example:
+
+```text
+Use $wikipedia-text-audio to generate clean TXT, DOC, DOCX, PDF, and body-only Chinese MP3 audio from this Wikipedia link: https://zh.wikipedia.org/wiki/昆士兰州
+```
+
 ## Notes
 
 - The MP3 uses Microsoft Edge's online TTS service through `edge-tts`, so audio generation requires network access.
@@ -203,3 +242,9 @@ Use $wikipedia-text-audio to generate clean TXT, DOC, DOCX, PDF, and body-only M
 ## License
 
 MIT
+
+## Disclaimer
+
+This project is not affiliated with or endorsed by the Wikimedia Foundation.
+
+Wikipedia content is licensed under CC BY-SA 4.0. Users are responsible for complying with the applicable licensing requirements when redistributing generated text or audio.

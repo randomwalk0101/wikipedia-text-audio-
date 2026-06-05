@@ -6,7 +6,7 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse, urlunparse
 
 from bs4 import BeautifulSoup, Tag
 
@@ -15,20 +15,57 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT = Path.cwd()
 OUT = ROOT / "outputs"
 WORK = ROOT / "work" / "wiki-text-audio"
-DEFAULT_VOICE = "en-US-JennyNeural"
+DEFAULT_VOICE = "auto"
+ENGLISH_VOICE = "en-US-JennyNeural"
+CHINESE_VOICE = "zh-CN-XiaoxiaoNeural"
 DEFAULT_MAX_CHARS = 4200
 STOP_IDS = {"See_also", "References", "Further_reading", "External_links"}
+STOP_HEADINGS = {
+    "See also",
+    "References",
+    "Further reading",
+    "External links",
+    "参见",
+    "參見",
+    "注释",
+    "註釋",
+    "参考文献",
+    "參考文獻",
+    "参考资料",
+    "參考資料",
+    "外部链接",
+    "外部連結",
+}
 
 
 def slug_from_url(url: str) -> str:
     name = Path(urlparse(url).path).name or "Wikipedia_Article"
-    name = urllib.request.url2pathname(name)
-    name = re.sub(r"[^A-Za-z0-9_ -]+", "", name).strip().replace(" ", "_")
+    name = unquote(name)
+    name = re.sub(r"[^\w \-\u4e00-\u9fff]+", "", name, flags=re.UNICODE)
+    name = re.sub(r"\s+", "_", name).strip("_")
     return name or "Wikipedia_Article"
 
 
 def title_from_slug(slug: str) -> str:
     return slug.replace("_", " ")
+
+
+def language_from_url(url: str) -> str:
+    host = urlparse(url).netloc.lower()
+    if host.startswith("zh."):
+        return "zh"
+    return "en"
+
+
+def voice_for_url(url: str, requested_voice: str) -> str:
+    if requested_voice != "auto":
+        return requested_voice
+    return CHINESE_VOICE if language_from_url(url) == "zh" else ENGLISH_VOICE
+
+
+def article_stem(slug: str, language: str) -> str:
+    label = "Chinese" if language == "zh" else "English"
+    return f"{slug}_Wikipedia_{label}_text"
 
 
 def clean_text(value: str) -> str:
@@ -40,12 +77,26 @@ def clean_text(value: str) -> str:
     value = re.sub(r"\s+([\)\]])", r"\1", value)
     value = re.sub(r"\s+'s\b", "'s", value)
     value = re.sub(r"(\d)\s+%", r"\1%", value)
+    value = re.sub(r"\s+([，。！？；：、）】》])", r"\1", value)
+    value = re.sub(r"([（【《，。！？；：、])\s+", r"\1", value)
+    value = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", value)
     return value
 
 
 def fetch_html(url: str) -> str:
+    parsed = urlparse(url)
+    safe_url = urlunparse(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            quote(unquote(parsed.path), safe="/:%"),
+            parsed.params,
+            quote(unquote(parsed.query), safe="=&?/:%"),
+            parsed.fragment,
+        )
+    )
     req = urllib.request.Request(
-        url,
+        safe_url,
         headers={"User-Agent": "Codex content extraction for user"},
     )
     with urllib.request.urlopen(req, timeout=45) as response:
@@ -87,15 +138,22 @@ def remove_unwanted(root: Tag) -> None:
             node.decompose()
 
 
+def should_stop_at_heading(node: Tag, text: str) -> bool:
+    heading_id = node.get("id")
+    if heading_id in STOP_IDS:
+        return True
+    normalized = text.strip().replace("[编辑]", "").replace("[編輯]", "").strip()
+    return normalized in STOP_HEADINGS
+
+
 def iter_body_blocks(content: Tag):
     for node in content.descendants:
         if not isinstance(node, Tag):
             continue
         if node.name in {"h2", "h3", "h4"}:
-            heading_id = node.get("id")
-            if heading_id in STOP_IDS:
-                break
             text = clean_text(node.get_text(" ", strip=True))
+            if should_stop_at_heading(node, text):
+                break
             if text and text not in {"Contents"}:
                 yield ("heading", int(node.name[1]), text)
         elif node.name == "p":
@@ -110,12 +168,14 @@ def iter_body_blocks(content: Tag):
             parent = node.parent
             if parent and parent.name in {"ol", "ul"}:
                 text = clean_text(node.get_text(" ", strip=True))
-                if text and len(text.split()) > 3:
+                if text and (len(text.split()) > 3 or len(text) > 12):
                     yield ("list", 0, text)
 
 
-def build_text_and_html(url: str, out_dir: Path, work_dir: Path) -> tuple[str, Path, Path]:
+def build_text_and_html(url: str, out_dir: Path, work_dir: Path) -> tuple[str, str, Path, Path]:
+    language = language_from_url(url)
     slug = slug_from_url(url)
+    stem = article_stem(slug, language)
     title = title_from_slug(slug)
     raw = fetch_html(url)
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -135,7 +195,7 @@ def build_text_and_html(url: str, out_dir: Path, work_dir: Path) -> tuple[str, P
     txt_lines = [title, url, ""]
     html_parts = [
         "<!doctype html><html><head><meta charset='utf-8'>",
-        f"<title>{html.escape(title)} - Wikipedia English Article Text</title>",
+        f"<title>{html.escape(title)} - Wikipedia Article Text</title>",
         "<style>body{font-family:Helvetica,Arial,sans-serif;line-height:1.45;max-width:760px;margin:36px auto;color:#111}"
         "h1{font-size:28px}h2{font-size:22px;margin-top:28px}h3{font-size:18px;margin-top:22px}"
         "p{margin:0 0 11px}.source{color:#555;font-size:12px}</style>",
@@ -162,32 +222,32 @@ def build_text_and_html(url: str, out_dir: Path, work_dir: Path) -> tuple[str, P
             html_parts.append(f"<p>{html.escape('- ' + text)}</p>")
 
     html_parts.append("</body></html>")
-    txt_path = out_dir / f"{slug}_Wikipedia_English_text.txt"
-    html_path = work_dir / f"{slug}_Wikipedia_English_text.html"
+    txt_path = out_dir / f"{stem}.txt"
+    html_path = work_dir / f"{stem}.html"
     txt_path.write_text("\n".join(txt_lines).strip() + "\n", encoding="utf-8")
     html_path.write_text("\n".join(html_parts), encoding="utf-8")
-    return slug, txt_path, html_path
+    return slug, stem, txt_path, html_path
 
 
 def pdf_python() -> str:
     return sys.executable
 
 
-def convert_docs(slug: str, html_path: Path, out_dir: Path) -> None:
+def convert_docs(stem: str, html_path: Path, out_dir: Path) -> None:
     subprocess.run(
-        ["textutil", "-convert", "docx", "-output", str(out_dir / f"{slug}_Wikipedia_English_text.docx"), str(html_path)],
+        ["textutil", "-convert", "docx", "-output", str(out_dir / f"{stem}.docx"), str(html_path)],
         check=True,
     )
     subprocess.run(
-        ["textutil", "-convert", "doc", "-output", str(out_dir / f"{slug}_Wikipedia_English_text.doc"), str(html_path)],
+        ["textutil", "-convert", "doc", "-output", str(out_dir / f"{stem}.doc"), str(html_path)],
         check=True,
     )
     subprocess.run(
         [
             pdf_python(),
             str(SCRIPT_DIR / "make_article_pdf.py"),
-            str(out_dir / f"{slug}_Wikipedia_English_text.txt"),
-            str(out_dir / f"{slug}_Wikipedia_English_text.pdf"),
+            str(out_dir / f"{stem}.txt"),
+            str(out_dir / f"{stem}.pdf"),
         ],
         check=True,
     )
@@ -217,7 +277,7 @@ def build_chunks(txt_path: Path, max_chars: int) -> list[str]:
     return chunks
 
 
-def synthesize_audio(slug: str, txt_path: Path, out_dir: Path, work_dir: Path, voice: str, max_chars: int) -> Path:
+def synthesize_audio(slug: str, stem: str, txt_path: Path, out_dir: Path, work_dir: Path, voice: str, max_chars: int) -> Path:
     if not shutil.which("edge-tts"):
         raise RuntimeError("edge-tts is required for audio generation.")
     if not shutil.which("ffmpeg"):
@@ -236,7 +296,7 @@ def synthesize_audio(slug: str, txt_path: Path, out_dir: Path, work_dir: Path, v
 
     concat_file = parts_dir / "concat.txt"
     concat_file.write_text("".join(f"file '{part.resolve()}'\n" for part in part_files), encoding="utf-8")
-    final = out_dir / f"{slug}_Wikipedia_English_text_body_only_{voice}.mp3"
+    final = out_dir / f"{stem}_body_only_{voice}.mp3"
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", str(final)])
     print(f"AUDIO {slug} chunks={len(chunks)} {final}", flush=True)
     return final
@@ -247,7 +307,7 @@ def main() -> None:
     parser.add_argument("urls", nargs="+")
     parser.add_argument("--skip-audio", action="store_true")
     parser.add_argument("--only-audio", action="store_true")
-    parser.add_argument("--voice", default=DEFAULT_VOICE)
+    parser.add_argument("--voice", default=DEFAULT_VOICE, help="Use 'auto' to choose en-US-JennyNeural for English and zh-CN-XiaoxiaoNeural for Chinese.")
     parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
     parser.add_argument("--out-dir", type=Path, default=OUT)
     parser.add_argument("--work-dir", type=Path, default=WORK)
@@ -256,17 +316,21 @@ def main() -> None:
     args.work_dir.mkdir(parents=True, exist_ok=True)
 
     for url in args.urls:
+        voice = voice_for_url(url, args.voice)
         if args.only_audio:
             slug = slug_from_url(url)
-            txt_path = args.out_dir / f"{slug}_Wikipedia_English_text.txt"
+            stem = article_stem(slug, language_from_url(url))
+            txt_path = args.out_dir / f"{stem}.txt"
+            if not txt_path.exists() and language_from_url(url) == "zh":
+                txt_path = args.out_dir / f"{slug}_Wikipedia_English_text.txt"
             if not txt_path.exists():
                 raise FileNotFoundError(txt_path)
-            synthesize_audio(slug, txt_path, args.out_dir, args.work_dir, args.voice, args.max_chars)
+            synthesize_audio(slug, stem, txt_path, args.out_dir, args.work_dir, voice, args.max_chars)
         else:
-            slug, txt_path, html_path = build_text_and_html(url, args.out_dir, args.work_dir)
-            convert_docs(slug, html_path, args.out_dir)
+            slug, stem, txt_path, html_path = build_text_and_html(url, args.out_dir, args.work_dir)
+            convert_docs(stem, html_path, args.out_dir)
             if not args.skip_audio:
-                synthesize_audio(slug, txt_path, args.out_dir, args.work_dir, args.voice, args.max_chars)
+                synthesize_audio(slug, stem, txt_path, args.out_dir, args.work_dir, voice, args.max_chars)
         print(f"DONE {slug}", flush=True)
 
 
