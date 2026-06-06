@@ -81,19 +81,35 @@ which ffmpeg
 
 ## Basic Usage
 
-Generate all outputs for one article:
+Start the program:
 
 ```bash
-python3 scripts/wikipedia_text_audio.py https://en.wikipedia.org/wiki/Queensland
+python3 scripts/wikipedia_text_audio.py
 ```
 
-Generate all outputs for a Chinese Wikipedia article:
+When prompted, paste a Wikipedia link:
 
-```bash
-python3 scripts/wikipedia_text_audio.py https://zh.wikipedia.org/wiki/昆士兰州
+```text
+Wikipedia URL: https://en.wikipedia.org/wiki/Queensland
+Wikipedia URL:
 ```
 
-Generate all outputs for multiple articles:
+For a Chinese Wikipedia article, paste a Chinese link:
+
+```text
+Wikipedia URL: https://zh.wikipedia.org/wiki/昆士兰州
+Wikipedia URL:
+```
+
+For multiple articles, paste one link per line, then press Enter on an empty line:
+
+```text
+Wikipedia URL: https://en.wikipedia.org/wiki/China
+Wikipedia URL: https://zh.wikipedia.org/wiki/中国
+Wikipedia URL:
+```
+
+You can still pass links directly in the command if you prefer:
 
 ```bash
 python3 scripts/wikipedia_text_audio.py \
@@ -105,14 +121,18 @@ python3 scripts/wikipedia_text_audio.py \
 Generate documents only, without audio:
 
 ```bash
-python3 scripts/wikipedia_text_audio.py --skip-audio https://en.wikipedia.org/wiki/Canada
+python3 scripts/wikipedia_text_audio.py --skip-audio
 ```
+
+Then paste the link when prompted.
 
 Generate audio only from an existing cleaned TXT file in `outputs/`:
 
 ```bash
-python3 scripts/wikipedia_text_audio.py --only-audio https://en.wikipedia.org/wiki/Canada
+python3 scripts/wikipedia_text_audio.py --only-audio
 ```
+
+Then paste the same Wikipedia link when prompted.
 
 Use another Microsoft Edge neural voice:
 

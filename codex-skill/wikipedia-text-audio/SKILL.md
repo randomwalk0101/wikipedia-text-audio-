@@ -10,8 +10,10 @@ description: Extract clean English or Chinese Wikipedia article body text and ge
 Use the bundled script for repeatable Wikipedia article extraction and audio generation:
 
 ```bash
-python3 ~/.codex/skills/wikipedia-text-audio/scripts/wikipedia_text_audio.py <wiki-url> [<wiki-url> ...]
+python3 ~/.codex/skills/wikipedia-text-audio/scripts/wikipedia_text_audio.py
 ```
+
+If no URLs are passed on the command line, the script prompts for Wikipedia links interactively. Paste one link per line, then submit an empty line to start processing. URLs can still be passed as positional arguments for automation.
 
 By default the script:
 

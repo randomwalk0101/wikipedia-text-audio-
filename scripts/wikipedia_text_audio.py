@@ -302,9 +302,21 @@ def synthesize_audio(slug: str, stem: str, txt_path: Path, out_dir: Path, work_d
     return final
 
 
+def prompt_for_urls() -> list[str]:
+    print("Paste one or more Wikipedia article links.")
+    print("Use one link per line, then press Enter on an empty line to start.")
+    urls = []
+    while True:
+        line = input("Wikipedia URL: ").strip()
+        if not line:
+            break
+        urls.extend(part.strip() for part in re.split(r"[\s,，]+", line) if part.strip())
+    return urls
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("urls", nargs="+")
+    parser.add_argument("urls", nargs="*", help="Wikipedia article URL(s). If omitted, the script prompts for links interactively.")
     parser.add_argument("--skip-audio", action="store_true")
     parser.add_argument("--only-audio", action="store_true")
     parser.add_argument("--voice", default=DEFAULT_VOICE, help="Use 'auto' to choose en-US-JennyNeural for English and zh-CN-XiaoxiaoNeural for Chinese.")
@@ -312,6 +324,11 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=OUT)
     parser.add_argument("--work-dir", type=Path, default=WORK)
     args = parser.parse_args()
+    if not args.urls:
+        args.urls = prompt_for_urls()
+    if not args.urls:
+        parser.error("No Wikipedia URLs provided.")
+
     args.out_dir.mkdir(parents=True, exist_ok=True)
     args.work_dir.mkdir(parents=True, exist_ok=True)
 
