@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse, urlunparse
@@ -85,23 +86,24 @@ def clean_text(value: str) -> str:
 
 def fetch_html(url: str) -> str:
     parsed = urlparse(url)
-    safe_url = urlunparse(
-        (
-            parsed.scheme,
-            parsed.netloc,
-            quote(unquote(parsed.path), safe="/:%"),
-            parsed.params,
-            quote(unquote(parsed.query), safe="=&?/:%"),
-            parsed.fragment,
-        )
-    )
-    req = urllib.request.Request(
-        safe_url,
-        headers={"User-Agent": "Codex content extraction for user"},
-    )
-    with urllib.request.urlopen(req, timeout=45) as response:
-        return response.read().decode("utf-8", errors="replace")
+    safe_path = quote(unquote(parsed.path), safe="/:%")
+    safe_query = quote(unquote(parsed.query), safe="=&?/:%")
+    headers = {"User-Agent": "wikipedia-text-audio/1.0 (https://github.com/randomwalk0101/wikipedia-text-audio)"}
+    safe_url = urlunparse((parsed.scheme, parsed.netloc, safe_path, parsed.params, safe_query, parsed.fragment))
+    req = urllib.request.Request(safe_url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            return response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 403:
+            raise
 
+    title = Path(parsed.path).name
+    api_path = f"/api/rest_v1/page/html/{quote(unquote(title), safe='')}"
+    api_url = urlunparse((parsed.scheme, parsed.netloc, api_path, "", "", ""))
+    api_req = urllib.request.Request(api_url, headers=headers)
+    with urllib.request.urlopen(api_req, timeout=45) as response:
+        return response.read().decode("utf-8", errors="replace")
 
 def remove_unwanted(root: Tag) -> None:
     selectors = [
